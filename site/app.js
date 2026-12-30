@@ -1,6 +1,16 @@
 (function () {
   'use strict';
 
+  // Rutas de assets; el build reemplaza estos literales por versiones con hash.
+  var MAP_JS_URL = 'vendor/maplibre-gl.min.js';
+  var MAP_CSS_URL = 'vendor/maplibre-gl.min.css';
+  var EVENTS_URL = 'events.json';
+
+  // Arrancamos el fetch de eventos apenas se ejecuta el script (defer),
+  // sin esperar a fuentes ni a que se inicialice el mapa.
+  var eventsPromise = null;
+  try { eventsPromise = fetch(EVENTS_URL, { cache: 'no-cache' }); } catch (err) { eventsPromise = null; }
+
   var DAYS = [
     { fecha: '2027-01-07', short: 'Jue 7', long: 'Jueves 7 de enero' },
     { fecha: '2027-01-08', short: 'Vie 8', long: 'Viernes 8 de enero' },
@@ -43,6 +53,8 @@
     selectedId: null,
     sheet: 'peek',
     map: null,
+    mapW: 0,
+    mapH: 0,
     markers: [],
     clusters: [],
     markerByEvent: new Map(),
@@ -50,6 +62,11 @@
     toastTimer: null
   };
   var lastMobile = null;
+  var sheetTouched = false;
+  var mapLoadStarted = false;
+  var mapLoadPromise = null;
+  var resizeQueued = false;
+  var lastLayoutKey = '';
 
   function prefersReducedMotion() {
     return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -667,6 +684,7 @@
     handle.addEventListener('pointerdown', function (ev) {
       if (!isMobile()) return;
       if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      sheetTouched = true;
       var panel = document.getElementById('panel');
       var max = collapsedOffset();
       var startOffset = state.sheet === 'expanded' ? 0 : max;
@@ -734,6 +752,7 @@
     handle.addEventListener('keydown', function (ev) {
       if (ev.key === 'Enter' || ev.key === ' ') {
         ev.preventDefault();
+        sheetTouched = true;
         setSheet(state.sheet === 'expanded' ? 'peek' : 'expanded');
       }
     });
@@ -904,8 +923,82 @@
     ]
   };
 
+  function showMapError() {
+    var status = document.getElementById('mapStatus');
+    if (!status) return;
+    status.classList.remove('is-hidden');
+    status.textContent = 'No se pudo cargar el mapa';
+  }
+
+  function loadMapCss() {
+    return new Promise(function (resolve, reject) {
+      var link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = MAP_CSS_URL;
+      link.onload = function () { resolve(link); };
+      link.onerror = function () { reject(new Error('map css')); };
+      // El CSS del mapa debe quedar antes de styles.min.css para respetar la cascada.
+      var styles = document.querySelector('link[rel="stylesheet"][href*="styles.min.css"], link[rel="stylesheet"][href*="styles.css"]');
+      if (styles && styles.parentNode) styles.parentNode.insertBefore(link, styles);
+      else (document.head || document.documentElement).appendChild(link);
+    });
+  }
+
+  function loadMapJs() {
+    return new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      script.src = MAP_JS_URL;
+      script.async = true;
+      script.onload = function () { resolve(); };
+      script.onerror = function () { reject(new Error('map js')); };
+      (document.head || document.documentElement).appendChild(script);
+    });
+  }
+
+  function ensureMapLoaded() {
+    if (mapLoadPromise) return mapLoadPromise;
+    mapLoadPromise = Promise.all([loadMapCss(), loadMapJs()]).then(function () {
+      if (!window.maplibregl) throw new Error('maplibregl missing');
+      setupMap();
+    }).catch(function () {
+      showMapError();
+    });
+    return mapLoadPromise;
+  }
+
+  function scheduleMapLoad() {
+    if (mapLoadStarted) return;
+    mapLoadStarted = true;
+    var started = false;
+    function start() {
+      if (started) return;
+      started = true;
+      ensureMapLoaded();
+    }
+    // Después del primer paint; el timeout garantiza la carga en pestañas en segundo plano.
+    if (window.requestAnimationFrame) {
+      window.requestAnimationFrame(function () {
+        window.requestAnimationFrame(start);
+      });
+    } else {
+      setTimeout(start, 0);
+    }
+    setTimeout(start, 900);
+  }
+
+  function resizeMapIfNeeded() {
+    if (!state.map) return;
+    var el = state.map.getContainer();
+    var w = el.clientWidth;
+    var h = el.clientHeight;
+    if (w === state.mapW && h === state.mapH) return;
+    state.mapW = w;
+    state.mapH = h;
+    state.map.resize();
+  }
+
   function setupMap() {
-    var map = new maplibregl.Map({
+    var opts = {
       container: 'map',
       style: MAP_STYLE,
       center: [-54.945, -34.945],
@@ -915,27 +1008,42 @@
       attributionControl: false,
       dragRotate: false,
       pitchWithRotate: false,
-      touchPitch: false
-    });
+      touchPitch: false,
+      refreshExpiredTiles: false
+    };
+    if (isMobile()) opts.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+
+    var map = new maplibregl.Map(opts);
     map.touchZoomRotate.disableRotation();
     map.addControl(new maplibregl.NavigationControl({ showCompass: false, showZoom: true }), 'bottom-right');
     map.addControl(new maplibregl.AttributionControl({ compact: false }), 'bottom-right');
 
     state.map = map;
+    state.mapW = map.getContainer().clientWidth;
+    state.mapH = map.getContainer().clientHeight;
     state.markers = [];
 
     var status = document.getElementById('mapStatus');
     map.on('load', function () {
       if (status) status.classList.add('is-hidden');
-      map.resize();
+      resizeMapIfNeeded();
       renderMarkers();
-      if (state.events.length) fitToEvents(filteredEvents(), false);
+      var selected = state.selectedId ? state.byId.get(state.selectedId) : null;
+      if (selected && hasCoords(selected)) {
+        map.jumpTo({
+          center: [selected.longitud, selected.latitud],
+          zoom: Math.max(map.getZoom(), 13),
+          padding: flyPaddingForEvent()
+        });
+      } else if (state.events.length) {
+        fitToEvents(filteredEvents(), false);
+      }
     });
     map.on('error', function () {
       if (!map.loaded() && status) status.textContent = 'No se pudo cargar el mapa';
     });
     setTimeout(function () {
-      if (status) status.classList.add('is-hidden');
+      if (status && status.textContent === 'Cargando mapa…') status.classList.add('is-hidden');
     }, 5000);
 
     // La Mano (Los Dedos) en Playa Brava.
@@ -958,11 +1066,6 @@
         if (!stillExists) closeDetail();
       }
     });
-
-    // Asegura que el canvas cubra todo el contenedor tras el layout inicial.
-    setTimeout(function () { map.resize(); }, 250);
-    setTimeout(function () { map.resize(); }, 1200);
-    window.addEventListener('load', function () { map.resize(); });
   }
 
   function buildClusters(events) {
@@ -1648,22 +1751,56 @@
 
   // ---------- Resize e init ----------
 
+  function layoutKey() {
+    var vv = window.visualViewport;
+    return window.innerWidth + 'x' + window.innerHeight + 'x' +
+      (vv ? Math.round(vv.height) : 0) + 'x' + (isMobile() ? 'm' : 'd');
+  }
+
   function onResize() {
-    var m = isMobile();
-    layoutSheet();
-    if (state.map) state.map.resize();
-    if (lastMobile !== null && lastMobile !== m) {
-      lastMobile = m;
-      fitToEvents(filteredEvents(), false);
+    if (resizeQueued) return;
+    resizeQueued = true;
+    window.requestAnimationFrame(function () {
+      resizeQueued = false;
+      var m = isMobile();
+      var mobileChanged = lastMobile !== null && lastMobile !== m;
+      var key = layoutKey();
+      if (key === lastLayoutKey && !mobileChanged) return;
+      lastLayoutKey = key;
+      layoutSheet();
+      resizeMapIfNeeded();
+      if (mobileChanged) {
+        lastMobile = m;
+        if (state.map) fitToEvents(filteredEvents(), false);
+      }
+    });
+  }
+
+  function bindViewport() {
+    window.addEventListener('resize', onResize, { passive: true });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', onResize, { passive: true });
+    }
+    if (window.matchMedia) {
+      var mq = window.matchMedia('(max-width: 899px)');
+      if (mq.addEventListener) mq.addEventListener('change', onResize, { passive: true });
+      else if (mq.addListener) mq.addListener(onResize);
     }
   }
 
+  function recalcAfterFonts() {
+    layoutSheet();
+    resizeMapIfNeeded();
+  }
+
   async function init() {
-    setupMap();
     bindChips();
     bindSheet();
     bindAgendaBtn();
     layoutSheet();
+    lastMobile = isMobile();
+    lastLayoutKey = layoutKey();
+    bindViewport();
 
     var scheduleRoot = document.getElementById('viewSchedule');
     if (scheduleRoot) scheduleRoot.appendChild(h('p', 'list-loading', 'Cargando eventos…'));
@@ -1671,7 +1808,7 @@
 
     var data;
     try {
-      var res = await fetch('events.json', { cache: 'no-cache' });
+      var res = await (eventsPromise || fetch(EVENTS_URL, { cache: 'no-cache' }));
       if (!res.ok) throw new Error('HTTP ' + res.status);
       data = await res.json();
     } catch (err) {
@@ -1679,8 +1816,7 @@
         scheduleRoot.textContent = '';
         scheduleRoot.appendChild(h('p', 'list-empty', 'No se pudieron cargar los eventos. Recargá la página o probá de nuevo en unos segundos.'));
       }
-      var st = document.getElementById('mapStatus');
-      if (st) st.classList.add('is-hidden');
+      scheduleMapLoad();
       return;
     }
 
@@ -1693,10 +1829,6 @@
     state.agenda = loadLocalAgenda();
     var shared = readSharedParam();
     if (shared !== null) state.shared = shared;
-
-    try {
-      if (document.fonts && document.fonts.ready) await document.fonts.ready;
-    } catch (err) { /* seguimos igual */ }
 
     renderChips();
     renderSchedule();
@@ -1713,31 +1845,25 @@
       if (vs) vs.hidden = false;
       if (va) va.hidden = true;
       updateSummary();
-      state.sheet = 'peek';
-      layoutSheet();
-      if (isMobile()) setSheet('peek');
+      if (!sheetTouched) {
+        state.sheet = 'peek';
+        layoutSheet();
+        if (isMobile()) setSheet('peek');
+      } else {
+        layoutSheet();
+      }
     }
     updateSummary();
+    lastLayoutKey = layoutKey();
 
-    lastMobile = isMobile();
-    fitToEvents(state.events, false);
-    if (state.map) {
-      state.map.resize();
-      setTimeout(function () { state.map.resize(); }, 200);
-    }
+    // El mapa se carga después de pintar el cronograma (y del primer paint).
+    scheduleMapLoad();
 
-    window.addEventListener('resize', onResize);
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', function () {
-        layoutSheet();
-        if (state.map) state.map.resize();
-      });
-    }
-    if (window.matchMedia) {
-      var mq = window.matchMedia('(max-width: 899px)');
-      if (mq.addEventListener) mq.addEventListener('change', onResize);
-      else if (mq.addListener) mq.addListener(onResize);
-    }
+    try {
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(recalcAfterFonts, function () { /* seguimos igual */ });
+      }
+    } catch (err) { /* seguimos igual */ }
   }
 
   init();

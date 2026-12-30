@@ -1,6 +1,6 @@
 @font-face {
   font-family: 'Geist';
-  src: url('fonts/Geist-VariableFont_wght.ttf') format('truetype');
+  src: url('fonts/Geist-latin.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -8,7 +8,7 @@
 
 @font-face {
   font-family: 'Archivo';
-  src: url('fonts/Archivo-var.woff2') format('woff2');
+  src: url('fonts/Archivo-latin.woff2') format('woff2');
   font-weight: 400 900;
   font-stretch: 125%;
   font-style: normal;
@@ -17,16 +17,16 @@
 
 @font-face {
   font-family: 'Archivo Header';
-  src: url('fonts/Archivo-header.woff2') format('woff2');
-  font-weight: 400 900;
-  font-stretch: 62% 125%;
+  src: url('fonts/Archivo-header-title.woff2') format('woff2');
+  font-weight: 800;
+  font-stretch: 100%;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
   font-family: 'Geist Mono';
-  src: url('fonts/GeistMono-var.woff2') format('woff2');
+  src: url('fonts/GeistMono-latin.woff2') format('woff2');
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;
@@ -640,6 +640,7 @@ body[data-sheet="peek"] .panel-body {
 .row {
   position: relative;
   isolation: isolate;
+  contain: layout style;
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr) 44px;
   align-items: center;
