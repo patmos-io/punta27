@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es-UY">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Punta Tech Week 2027: todos los eventos en un mapa</title>
+  <meta name="description" content="Mapa interactivo de los 32 eventos públicos de Punta Tech Week 2027, del 7 al 12 de enero en Punta del Este y La Barra. Filtrá por día, armá tu agenda y exportala a tu calendario.">
+  <link rel="canonical" href="https://punta27.patmos.io/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Punta Tech Week 2027">
+  <meta property="og:locale" content="es_UY">
+  <meta property="og:url" content="https://punta27.patmos.io/">
+  <meta property="og:title" content="Punta Tech Week 2027: todos los eventos en un mapa">
+  <meta property="og:description" content="Mapa interactivo de los 32 eventos públicos de Punta Tech Week 2027, del 7 al 12 de enero en Punta del Este y La Barra. Filtrá por día, armá tu agenda y exportala a tu calendario.">
+  <meta property="og:image" content="https://punta27.patmos.io/og.png?v=3">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Mapa de Punta Tech Week 2027 con eventos por día">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Punta Tech Week 2027: todos los eventos en un mapa">
+  <meta name="twitter:description" content="Mapa interactivo de los 32 eventos públicos de Punta Tech Week 2027, del 7 al 12 de enero en Punta del Este y La Barra. Filtrá por día, armá tu agenda y exportala a tu calendario.">
+  <meta name="twitter:image" content="https://punta27.patmos.io/og.png?v=3">
+  <meta name="theme-color" content="#F6EFE3">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230B2A3A'/%3E%3Cpath d='M32 12c-8.3 0-15 6.5-15 14.6C17 37 32 52 32 52s15-15 15-25.4C47 18.5 40.3 12 32 12z' fill='%23F6EFE3'/%3E%3Ccircle cx='32' cy='26.5' r='5.4' fill='%23FF5A36'/%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/Geist-VariableFont_wght.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="fonts/Archivo-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/Archivo-header.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="vendor/maplibre-gl.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="vendor/maplibre-gl.js"></script>
+  <script defer src="app.js"></script>
+<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body data-sheet="peek" data-view="schedule">
+  <div id="map" aria-label="Mapa de eventos de Punta Tech Week 2027"></div>
+  <div id="mapStatus" class="map-status" role="status" aria-live="polite">Cargando mapa…</div>
+  <header id="topbar" class="topbar">
+    <div class="sun" aria-hidden="true"></div>
+    <div class="topbar-text">
+      <h1 class="topbar-title">Punta Tech Week</h1>
+      <p class="topbar-sub">7–12 ene 2027 · Punta del Este</p>
+    </div>
+    <a class="brand" href="https://patmos.io" target="_blank" rel="noopener noreferrer" aria-label="Patmos">
+      <img src="patmos-logo.svg" alt="Patmos">
+    </a>
+  </header>
+
+  <div class="chips-bar" id="chipsBar">
+    <div class="chips" id="chips" role="group" aria-label="Filtrar por día"></div>
+  </div>
+
+  <aside id="panel" class="panel" aria-label="Cronograma y agenda">
+    <div class="sheet-head" id="sheetHead">
+      <div class="sheet-handle" id="sheetHandle" role="button" tabindex="0" aria-expanded="false" aria-controls="panelBody" aria-label="Expandir o contraer cronograma">
+        <span class="grip"></span>
+      </div>
+      <div class="sheet-summary">
+        <span class="summary-text" id="summaryText">32 eventos · Todos</span>
+        <a id="repoLink" href="https://github.com/patmos-io/punta27" target="_blank" rel="noopener noreferrer">¿Falta un evento? Sumalo en GitHub</a>
+      </div>
+      <button class="btn btn-primary btn-agenda" id="agendaBtn" type="button">Armá tu agenda (<span id="agendaCount">0</span>)</button>
+    </div>
+
+    <div class="panel-body" id="panelBody">
+      <section id="viewSchedule" class="view" aria-label="Cronograma"></section>
+      <section id="viewAgenda" class="view" hidden aria-label="Mi agenda"></section>
+      <footer class="footer">
+        <div class="foot-rule"></div>
+        <p class="foot-note">Guía comunitaria no oficial. Los horarios y lugares pueden cambiar.</p>
+        <p class="foot-links"><a class="foot-brand" href="https://patmos.io" target="_blank" rel="noopener noreferrer">Hecho por <img src="patmos-logo.svg" alt="Patmos"></a> <span aria-hidden="true">·</span> <a href="https://x.com/israelwegierski" target="_blank" rel="noopener noreferrer">@israelwegierski en X</a></p>
+      </footer>
+    </div>
+  </aside>
+
+  <div id="detail" class="detail" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <noscript><div class="noscript">Necesitás JavaScript para ver el mapa y el cronograma.</div></noscript>
+</body>
+</html>
