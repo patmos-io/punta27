@@ -566,12 +566,12 @@ a { color: inherit; }
   text-decoration-color: var(--sea);
 }
 
-.btn-agenda {
+.btn.btn-agenda {
   width: 100%;
-  height: 48px;
+  height: 44px;
   border-radius: var(--radius-sm);
   font-family: 'Geist', system-ui, sans-serif;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.01em;
   background: var(--ink);
@@ -598,6 +598,8 @@ body[data-sheet="peek"] .panel-body {
 /* ---------- Schedule list ---------- */
 
 .dayblock { padding-top: 0; }
+
+.rows { padding-top: 2px; }
 
 .dayhead {
   position: sticky;
@@ -637,38 +639,57 @@ body[data-sheet="peek"] .panel-body {
 
 .row {
   position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr) 44px;
   align-items: center;
   column-gap: 8px;
   width: 100%;
   min-height: 64px;
-  padding: 6px 0;
+  padding: 6px 0 6px 10px;
   border-bottom: 1px solid var(--border);
   text-align: left;
   cursor: pointer;
   background: transparent;
+  transition: border-color .12s ease;
+}
+
+.row::before {
+  content: "";
+  position: absolute;
+  inset: 2px -8px;
+  z-index: -1;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  pointer-events: none;
   transition: background .12s ease;
 }
 
-.row:hover { background: rgba(11, 42, 58, .025); }
+.row:hover::before { background: rgba(11, 42, 58, .03); }
+
+.row:hover,
+.row:has(+ .row:hover),
+.row.is-selected,
+.row:has(+ .row.is-selected) { border-bottom-color: transparent; }
 
 .row:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: -2px;
+  border-radius: var(--radius-sm);
 }
 
-.row.is-selected { background: var(--sand); }
+.row.is-selected::before { background: var(--sand); }
 
-.row.is-selected::before {
+.row.is-selected::after {
   content: "";
   position: absolute;
-  left: -16px;
-  top: 8px;
-  bottom: 8px;
+  left: -1px;
+  top: 10px;
+  bottom: 10px;
   width: 3px;
-  border-radius: 0 3px 3px 0;
+  border-radius: 3px;
   background: var(--sunset);
+  pointer-events: none;
 }
 
 .row-time {
@@ -735,8 +756,8 @@ body[data-sheet="peek"] .panel-body {
 .add-btn::before {
   content: "";
   position: absolute;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -747,8 +768,8 @@ body[data-sheet="peek"] .panel-body {
 
 .add-btn svg {
   position: relative;
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   display: block;
 }
 
@@ -888,7 +909,7 @@ body[data-sheet="peek"] .panel-body {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  height: 48px;
+  height: 40px;
   padding: 0 16px;
   border-radius: var(--radius-sm);
   font-family: 'Geist', system-ui, sans-serif;
@@ -932,15 +953,15 @@ body[data-sheet="peek"] .panel-body {
 .btn-ghost:hover { border-color: var(--ink); }
 
 .btn.btn-agenda {
-  display: block;
+  display: inline-flex;
   gap: 0;
-  line-height: 48px;
+  line-height: 1;
   text-align: center;
 }
 
 .btn-sm {
-  height: 44px;
-  padding: 0 13px;
+  height: 40px;
+  padding: 0 14px;
   font-size: 13px;
 }
 
@@ -1369,6 +1390,8 @@ body[data-sheet="expanded"] .detail {
   body[data-sheet="peek"] .panel-body { overflow-y: auto; }
 
   .agenda-head h2 { font-size: 28px; line-height: 32px; }
+
+  .btn.btn-agenda { height: 40px; }
 
   .detail {
     left: auto;
