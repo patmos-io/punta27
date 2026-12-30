@@ -5,6 +5,7 @@
   var MAP_JS_URL = 'vendor/maplibre-gl.min.js';
   var MAP_CSS_URL = 'vendor/maplibre-gl.min.css';
   var EVENTS_URL = 'events.json';
+  var HOUSES_URL = 'houses.json';
 
   // Arrancamos el fetch de eventos apenas se ejecuta el script (defer),
   // sin esperar a fuentes ni a que se inicialice el mapa.
@@ -59,6 +60,11 @@
     clusters: [],
     markerByEvent: new Map(),
     markerByKey: new Map(),
+    markerByHouse: new Map(),
+    houses: [],
+    housesLoaded: false,
+    housesFailed: false,
+    housesPromise: null,
     toastTimer: null
   };
   var lastMobile = null;
@@ -224,6 +230,19 @@
     }
   }
 
+  function safeImageSrc(value) {
+    if (typeof value !== 'string') return null;
+    var v = value.trim();
+    if (!v) return null;
+    if (/^https:\/\//i.test(v)) {
+      var u = safeUrl(v);
+      return u && /^https:/i.test(u) ? u : null;
+    }
+    // Ruta local relativa (p. ej. covers/pt27-02.webp): sin esquema, sin absolutas ni "..".
+    if (/^(?:\.\/)?[A-Za-z0-9_-][A-Za-z0-9._\/-]*$/.test(v) && v.indexOf('..') === -1 && v.indexOf('//') === -1) return v;
+    return null;
+  }
+
   function hasCoords(e) {
     return typeof e.latitud === 'number' && typeof e.longitud === 'number' &&
       isFinite(e.latitud) && isFinite(e.longitud);
@@ -240,8 +259,67 @@
   }
 
   function filteredEvents() {
+    if (state.day === 'houses') return [];
     if (state.day === 'all') return state.events.slice();
     return state.events.filter(function (e) { return e.fecha === state.day; });
+  }
+
+  // ---------- Casas (carga diferida, después de crear el mapa) ----------
+
+  function loadHouses() {
+    if (state.housesPromise) return state.housesPromise;
+    var req;
+    try { req = fetch(HOUSES_URL, { cache: 'no-cache' }); } catch (err) { req = null; }
+    if (!req) {
+      state.housesFailed = true;
+      state.housesLoaded = true;
+      afterHousesChange();
+      return Promise.resolve();
+    }
+    state.housesPromise = Promise.resolve(req).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }).then(function (data) {
+      var raw = Array.isArray(data) ? data : [];
+      state.houses = raw.filter(function (c) {
+        return c && typeof c.id === 'string' && typeof c.nombre === 'string' && hasCoords(c);
+      }).map(function (c) {
+        return {
+          id: c.id,
+          nombre: c.nombre,
+          empresa: typeof c.empresa === 'string' ? c.empresa : '',
+          x: typeof c.x === 'string' ? c.x : '',
+          zona: typeof c.zona === 'string' ? c.zona : '',
+          latitud: c.latitud,
+          longitud: c.longitud,
+          fechas: typeof c.fechas === 'string' ? c.fechas : '',
+          acceso: typeof c.acceso === 'string' ? c.acceso : '',
+          logo: safeImageSrc(c.logo),
+          url_x: safeUrl(c.url_x),
+          url_inscripcion: safeUrl(c.url_inscripcion)
+        };
+      });
+      state.housesLoaded = true;
+      afterHousesChange();
+    }).catch(function () {
+      state.houses = [];
+      state.housesFailed = true;
+      state.housesLoaded = true;
+      afterHousesChange();
+    });
+    return state.housesPromise;
+  }
+
+  function afterHousesChange() {
+    if (state.day === 'houses') {
+      renderChips();
+      renderSchedule();
+      updateSummary();
+      renderMarkers();
+      fitToHouses(true);
+    } else {
+      renderMarkers();
+    }
   }
 
   function dayCount(date) {
@@ -659,6 +737,10 @@
       if (state.tab === 'agenda') {
         var n = currentAgenda().length;
         summary.textContent = n + (n === 1 ? ' evento en tu agenda' : ' eventos en tu agenda');
+      } else if (state.day === 'houses') {
+        if (!state.housesLoaded) summary.textContent = 'Casas · cargando…';
+        else if (state.housesFailed) summary.textContent = 'Casas no disponibles';
+        else summary.textContent = state.houses.length + (state.houses.length === 1 ? ' casa' : ' casas') + ' · Casas';
       } else {
         var m = filteredEvents().length;
         var dayLabel = state.day === 'all' ? 'Todos' : dayInfo(state.day).short;
@@ -816,6 +898,7 @@
       box.appendChild(b);
     }
     addChip('all', 'Todos · ' + state.events.length, 'Mostrar todos los días');
+    addChip('houses', 'Casas', 'Mostrar solo las casas');
     DAYS.forEach(function (d) {
       addChip(d.fecha, d.short + ' · ' + dayCount(d.fecha), d.long + ': filtrar el mapa');
     });
@@ -823,7 +906,7 @@
   }
 
   function setDay(day) {
-    if (day !== 'all' && !DAY_BY_DATE.has(day)) return;
+    if (day !== 'all' && day !== 'houses' && !DAY_BY_DATE.has(day)) return;
     if (state.day === day) return;
     state.day = day;
     closeDetail();
@@ -831,9 +914,14 @@
     renderSchedule();
     renderMarkers();
     updateSummary();
-    var visible = filteredEvents();
-    if (visible.some(hasCoords)) fitToEvents(visible, true);
-    else fitToEvents(state.events, true);
+    if (day === 'houses') {
+      loadHouses();
+      fitToHouses(true);
+    } else {
+      var visible = filteredEvents();
+      if (visible.some(hasCoords)) fitToEvents(visible, true);
+      else fitToEvents(state.events, true);
+    }
     var scroller = document.getElementById('panelBody');
     if (scroller) scroller.scrollTop = 0;
   }
@@ -1022,6 +1110,8 @@
     state.mapW = map.getContainer().clientWidth;
     state.mapH = map.getContainer().clientHeight;
     state.markers = [];
+    // Las casas se piden recién cuando el mapa existe (o antes si el usuario elige Casas).
+    loadHouses();
 
     var status = document.getElementById('mapStatus');
     map.on('load', function () {
@@ -1029,7 +1119,9 @@
       resizeMapIfNeeded();
       renderMarkers();
       var selected = state.selectedId ? state.byId.get(state.selectedId) : null;
-      if (selected && hasCoords(selected)) {
+      if (state.day === 'houses') {
+        if (state.houses.length) fitToHouses(false);
+      } else if (selected && hasCoords(selected)) {
         map.jumpTo({
           center: [selected.longitud, selected.latitud],
           zoom: Math.max(map.getZoom(), 13),
@@ -1059,7 +1151,7 @@
     });
 
     map.on('zoomend', function () {
-      if (!state.events.length) return;
+      if (!state.events.length && !state.houses.length) return;
       renderMarkers();
       if (state.detail && state.detail.type === 'group') {
         var stillExists = state.clusters.some(function (c) { return c.key === state.detail.key; });
@@ -1127,7 +1219,8 @@
     state.markers = [];
     state.markerByEvent = new Map();
     state.markerByKey = new Map();
-    state.clusters = buildClusters(filteredEvents());
+    state.markerByHouse = new Map();
+    state.clusters = state.day === 'houses' ? [] : buildClusters(filteredEvents());
     state.clusters.forEach(function (c) {
       var el = document.createElement('div');
       el.className = 'pin-wrap';
@@ -1146,16 +1239,126 @@
       state.markerByKey.set(c.key, marker);
       c.events.forEach(function (e) { state.markerByEvent.set(e.id, marker); });
     });
+    renderHouseMarkers();
     highlightActiveMarker();
+  }
+
+  // Separa casas que comparten coordenadas con offsets fijos en píxeles de pantalla.
+  function houseBaseOffset(list, i) {
+    var cols = Math.min(list.length, 4);
+    var rows = Math.ceil(list.length / cols);
+    var col = i % cols;
+    var row = Math.floor(i / cols);
+    return [
+      (col - (cols - 1) / 2) * 40,
+      (row - (rows - 1) / 2) * 40 - (list.length === 1 ? 10 : 0)
+    ];
+  }
+
+  // Ubica cada grupo de casas cerca de su zona, evitando tapar otros marcadores.
+  function houseGroupShift(list, offsets, obstacles) {
+    if (!state.map || !state.mapW || !state.mapH) return [0, 0];
+    var origin = state.map.project([list[0].longitud, list[0].latitud]);
+    if (!origin || origin.x < 0 || origin.y < 0 || origin.x > state.mapW || origin.y > state.mapH) return [0, 0];
+    var pad = fitPadding();
+    var left = 8, right = state.mapW - (isMobile() ? 8 : panelWidth() + 8);
+    var top = topChromeHeight() + 4;
+    var bottom = state.mapH - (isMobile() ? pad.bottom - 20 : 8);
+    var candidates = [[0, -38], [0, 38], [0, -76], [-50, -38], [50, -38], [0, 0], [-70, 0], [70, 0], [-50, 38], [50, 38], [0, 76], [-90, -38], [90, -38], [0, -110], [-90, 38], [90, 38]];
+    var best = null, bestScore = Infinity;
+    candidates.forEach(function (c, index) {
+      var score = Math.hypot(c[0], c[1]) * 0.15 + index * 0.1;
+      offsets.forEach(function (o) {
+        var x1 = origin.x + o[0] + c[0] - 18, y1 = origin.y + o[1] + c[1] - 18;
+        var x2 = x1 + 36, y2 = y1 + 36;
+        score += (Math.max(0, left - x1) + Math.max(0, x2 - right) + Math.max(0, top - y1) + Math.max(0, y2 - bottom)) * 10;
+        obstacles.forEach(function (r) {
+          var w = Math.min(x2, r[2]) - Math.max(x1, r[0]);
+          var hgt = Math.min(y2, r[3]) - Math.max(y1, r[1]);
+          if (w > 0 && hgt > 0) score += 100 + w * hgt * 0.1;
+        });
+      });
+      if (score < bestScore) { bestScore = score; best = c; }
+    });
+    offsets.forEach(function (o) {
+      var cx = origin.x + o[0] + best[0], cy = origin.y + o[1] + best[1];
+      obstacles.push([cx - 18, cy - 18, cx + 18, cy + 18]);
+    });
+    return best;
+  }
+
+  function houseLogoFallback(el, house) {
+    el.classList.add('is-no-logo');
+    el.textContent = (house.nombre || '?').replace(/^Casa\s+/i, '').slice(0, 1).toUpperCase();
+  }
+
+  function renderHouseMarkers() {
+    var container = state.map.getContainer().getBoundingClientRect();
+    var obstacles = [];
+    state.markerByKey.forEach(function (m) {
+      var el = m.getElement().querySelector('.pin, .pin-cluster');
+      if (!el) return;
+      var r = el.getBoundingClientRect();
+      if (r.width && r.height) obstacles.push([r.left - container.left, r.top - container.top, r.right - container.left, r.bottom - container.top]);
+    });
+    var groups = new Map();
+    state.houses.forEach(function (house) {
+      var key = house.latitud + ',' + house.longitud;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(house);
+    });
+    groups.forEach(function (list) {
+      var offsets = list.map(function (house, i) { return houseBaseOffset(list, i); });
+      var shift = houseGroupShift(list, offsets, obstacles);
+      list.forEach(function (house, i) {
+        var el = h('button', 'house-marker');
+        el.type = 'button';
+        if (house.logo) {
+          var img = h('img', 'house-logo');
+          img.src = house.logo;
+          img.alt = '';
+          img.width = 32;
+          img.height = 32;
+          img.loading = 'lazy';
+          img.decoding = 'async';
+          img.draggable = false;
+          img.addEventListener('error', function () {
+            if (img.parentNode) img.parentNode.removeChild(img);
+            houseLogoFallback(el, house);
+          });
+          el.appendChild(img);
+        } else {
+          houseLogoFallback(el, house);
+        }
+        el.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          openHouse(house, { from: 'map' });
+        });
+        var marker = new maplibregl.Marker({
+          element: el,
+          anchor: 'center',
+          offset: [offsets[i][0] + shift[0], offsets[i][1] + shift[1]]
+        })
+          .setLngLat([house.longitud, house.latitud])
+          .addTo(state.map);
+        // MapLibre escribe su propio aria-label ("Map marker"): lo reemplazamos después.
+        el.setAttribute('aria-label', house.nombre + (house.zona ? ', ' + house.zona : '') + ': ver detalle');
+        state.markers.push(marker);
+        state.markerByHouse.set(house.id, marker);
+      });
+    });
   }
 
   function highlightActiveMarker() {
     var markers = new Set();
     state.markerByEvent.forEach(function (m) { markers.add(m); });
     state.markerByKey.forEach(function (m) { markers.add(m); });
+    state.markerByHouse.forEach(function (m) { markers.add(m); });
     var active = null;
     if (state.detail && state.detail.type === 'group') {
       active = state.markerByKey.get(state.detail.key) || null;
+    } else if (state.detail && state.detail.type === 'house') {
+      active = state.markerByHouse.get(state.detail.id) || null;
     } else if (state.selectedId) {
       active = state.markerByEvent.get(state.selectedId) || null;
     }
@@ -1164,14 +1367,16 @@
       if (el) {
         var pin = el.querySelector('.pin, .pin-cluster');
         if (pin) pin.classList.toggle('is-active', m === active);
-        el.style.zIndex = m === active ? '1000' : '1';
+        else if (el.classList.contains('house-marker')) el.classList.toggle('is-active', m === active);
+        if (el.classList.contains('house-marker')) el.style.zIndex = m === active ? '1000' : '';
+        else el.style.zIndex = m === active ? '1000' : '1';
       }
     });
   }
 
   function markerExtent() {
-    var maxW = 28, maxH = 32;
-    var pins = document.querySelectorAll('.pin, .pin-cluster');
+    var maxW = 32, maxH = 32;
+    var pins = document.querySelectorAll('.pin, .pin-cluster, .house-marker');
     for (var i = 0; i < pins.length; i++) {
       if (pins[i].offsetWidth > maxW) maxW = pins[i].offsetWidth;
       if (pins[i].offsetHeight > maxH) maxH = pins[i].offsetHeight;
@@ -1222,6 +1427,30 @@
     var animateOk = animate && !prefersReducedMotion();
     state.map.fitBounds(bounds, {
       padding: fitPadding(),
+      maxZoom: 13,
+      duration: animateOk ? 600 : 0,
+      essential: true
+    });
+  }
+
+  function fitToHouses(animate) {
+    if (!state.map) return;
+    var hs = state.houses.filter(hasCoords);
+    if (!hs.length) return;
+    var minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+    hs.forEach(function (c) {
+      minLat = Math.min(minLat, c.latitud);
+      maxLat = Math.max(maxLat, c.latitud);
+      minLon = Math.min(minLon, c.longitud);
+      maxLon = Math.max(maxLon, c.longitud);
+    });
+    var animateOk = animate && !prefersReducedMotion();
+    var housePadding = fitPadding();
+    housePadding.left += 40;
+    housePadding.right += 40;
+    housePadding.bottom += 20;
+    state.map.fitBounds([[minLon, minLat], [maxLon, maxLat]], {
+      padding: housePadding,
       maxZoom: 13,
       duration: animateOk ? 600 : 0,
       essential: true
@@ -1308,6 +1537,25 @@
     syncSelectedRows(opts.scrollRow === true);
   }
 
+  function openHouse(house, opts) {
+    opts = opts || {};
+    state.detail = { type: 'house', id: house.id };
+    state.selectedId = null;
+    if (opts.fly && state.map && hasCoords(house)) {
+      state.map.flyTo({
+        center: [house.longitud, house.latitud],
+        zoom: Math.max(state.map.getZoom(), 13),
+        padding: flyPaddingForEvent(),
+        duration: prefersReducedMotion() ? 0 : 650,
+        essential: true
+      });
+    }
+    if (isMobile() && opts.collapseSheet !== false) setSheet('peek');
+    renderDetail();
+    highlightActiveMarker();
+    syncSelectedRows(opts.scrollRow === true);
+  }
+
   function closeDetail() {
     if (!state.detail && !state.selectedId) return;
     state.detail = null;
@@ -1326,6 +1574,12 @@
       if (sel && scroll) {
         try { row.scrollIntoView({ block: 'nearest' }); } catch (err) { /* sin scrollIntoView */ }
       }
+    });
+    var houseRows = document.querySelectorAll('.row[data-house-id]');
+    Array.prototype.forEach.call(houseRows, function (row) {
+      var sel = !!(state.detail && state.detail.type === 'house' && row.dataset.houseId === state.detail.id);
+      row.classList.toggle('is-selected', sel);
+      row.setAttribute('aria-current', sel ? 'true' : 'false');
     });
   }
 
@@ -1369,6 +1623,18 @@
         return;
       }
       fillGroupDetail(box, cluster);
+    } else if (state.detail.type === 'house') {
+      var house = null;
+      for (var k = 0; k < state.houses.length; k++) {
+        if (state.houses[k].id === state.detail.id) { house = state.houses[k]; break; }
+      }
+      if (!house) {
+        state.detail = null;
+        box.hidden = true;
+        box.textContent = '';
+        return;
+      }
+      fillHouseDetail(box, house);
     } else {
       var e = state.byId.get(state.detail.id);
       if (!e) {
@@ -1383,6 +1649,25 @@
 
   function fillEventDetail(box, e) {
     var d = dayInfo(e.fecha);
+
+    // Portada opcional (solo si existe y es una URL https o ruta local segura).
+    var coverSrc = safeImageSrc(e.image);
+    if (coverSrc) {
+      var cover = h('div', 'detail-cover');
+      var coverImg = h('img', 'detail-cover-img');
+      coverImg.src = coverSrc;
+      coverImg.alt = 'Portada de ' + e.nombre;
+      coverImg.width = 600;
+      coverImg.height = 338;
+      coverImg.loading = 'lazy';
+      coverImg.decoding = 'async';
+      coverImg.referrerPolicy = 'no-referrer';
+      coverImg.addEventListener('error', function () {
+        if (cover.parentNode) cover.parentNode.removeChild(cover);
+      });
+      cover.appendChild(coverImg);
+      box.appendChild(cover);
+    }
 
     var top = h('div', 'detail-top');
     top.appendChild(h('span', 'daychip', d.short));
@@ -1477,6 +1762,49 @@
     }
   }
 
+  function fillHouseDetail(box, c) {
+    var top = h('div', 'detail-top');
+    top.appendChild(h('span', 'daychip', 'Casa'));
+    if (c.zona) top.appendChild(h('span', 'detail-zona', c.zona));
+    box.appendChild(top);
+
+    box.appendChild(h('h2', 'detail-title', c.nombre));
+    if (c.empresa) box.appendChild(h('p', 'detail-house-sub', c.empresa));
+
+    var facts = h('div', 'detail-facts');
+    if (c.x) facts.appendChild(fact('En X', '@' + c.x.replace(/^@+/, '')));
+    if (c.zona) facts.appendChild(fact('Zona', c.zona));
+    if (c.fechas) facts.appendChild(fact('Fechas', c.fechas));
+    if (c.acceso) facts.appendChild(fact('Acceso', c.acceso));
+    box.appendChild(facts);
+
+    box.appendChild(h('p', 'detail-no-loc', 'Ubicación aproximada: el punto señala el centro de la zona, no una dirección exacta.'));
+
+    var reg = safeUrl(c.url_inscripcion);
+    var xUrl = safeUrl(c.url_x);
+    var actions = h('div', 'detail-actions');
+
+    if (reg) {
+      var a = h('a', 'btn btn-primary');
+      a.href = reg;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.appendChild(document.createTextNode('Ver inscripción'));
+      actions.appendChild(a);
+    }
+
+    if (xUrl) {
+      var ax = h('a', 'btn btn-secondary');
+      ax.href = xUrl;
+      ax.target = '_blank';
+      ax.rel = 'noopener noreferrer';
+      ax.appendChild(document.createTextNode('Ver publicación en X'));
+      actions.appendChild(ax);
+    }
+
+    if (actions.childNodes.length) box.appendChild(actions);
+  }
+
   function fillGroupDetail(box, cluster) {
     var evs = cluster.events;
     var first = evs[0];
@@ -1569,10 +1897,82 @@
     return base;
   }
 
+  function houseRow(c) {
+    var row = h('div', 'row row-house');
+    row.dataset.houseId = c.id;
+    row.setAttribute('role', 'button');
+    row.tabIndex = 0;
+    var isSel = !!(state.detail && state.detail.type === 'house' && state.detail.id === c.id);
+    row.classList.toggle('is-selected', isSel);
+    row.setAttribute('aria-current', isSel ? 'true' : 'false');
+
+    var avatar = h('span', 'row-time house-avatar');
+    if (c.logo) {
+      var img = h('img', 'house-logo');
+      img.src = c.logo;
+      img.alt = '';
+      img.width = 32;
+      img.height = 32;
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      avatar.appendChild(img);
+    } else {
+      avatar.appendChild(h('span', 'house-initial', (c.nombre || '?').replace(/^Casa\s+/i, '').slice(0, 1).toUpperCase()));
+    }
+
+    var main = h('span', 'row-main');
+    main.appendChild(h('span', 'row-name', c.nombre));
+    var meta = [];
+    if (c.x) meta.push('@' + c.x.replace(/^@+/, ''));
+    if (c.zona) meta.push(c.zona);
+    main.appendChild(h('span', 'row-place', meta.join(' · ')));
+
+    row.appendChild(avatar);
+    row.appendChild(main);
+
+    function open() { openHouse(c, { fly: true }); }
+    row.addEventListener('click', open);
+    row.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        open();
+      }
+    });
+    return row;
+  }
+
+  function renderHousesSchedule(root) {
+    if (!state.housesLoaded) {
+      root.appendChild(h('p', 'list-loading', 'Cargando casas…'));
+      return;
+    }
+    if (state.housesFailed) {
+      root.appendChild(h('p', 'list-empty', 'No se pudieron cargar las casas. Recargá la página o probá de nuevo en unos segundos.'));
+      return;
+    }
+    if (!state.houses.length) {
+      root.appendChild(h('p', 'list-empty', 'No hay casas publicadas por ahora.'));
+      return;
+    }
+    var block = h('section', 'dayblock');
+    var head = h('div', 'dayhead');
+    head.appendChild(h('span', 'dayname', 'Casas'));
+    head.appendChild(h('span', 'daycount', state.houses.length + (state.houses.length === 1 ? ' casa' : ' casas')));
+    block.appendChild(head);
+    var rows = h('div', 'rows');
+    state.houses.forEach(function (c) { rows.appendChild(houseRow(c)); });
+    block.appendChild(rows);
+    root.appendChild(block);
+  }
+
   function renderSchedule() {
     var root = document.getElementById('viewSchedule');
     if (!root) return;
     root.textContent = '';
+    if (state.day === 'houses') {
+      renderHousesSchedule(root);
+      return;
+    }
     var evs = filteredEvents();
     var byDay = new Map();
     evs.forEach(function (e) {
@@ -1771,7 +2171,10 @@
       resizeMapIfNeeded();
       if (mobileChanged) {
         lastMobile = m;
-        if (state.map) fitToEvents(filteredEvents(), false);
+        if (state.map) {
+          if (state.day === 'houses') fitToHouses(false);
+          else fitToEvents(filteredEvents(), false);
+        }
       }
     });
   }

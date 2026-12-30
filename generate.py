@@ -30,6 +30,7 @@ CAMPOS = [
     "url_inscripcion",
     "url_fuente",
     "descripcion",
+    "image",
 ]
 OBLIGATORIOS = ("id", "numero", "nombre", "fecha")
 BANDERAS_PRIVADAS = (
@@ -144,6 +145,10 @@ def normalizar(datos):
 
         for campo in CAMPOS_URL:
             validar_url(raw.get(campo), campo, ident)
+
+        imagen = raw.get("image")
+        if not (isinstance(imagen, str) and re.fullmatch(r"covers/[A-Za-z0-9_-]+\.(webp|png|jpg)", imagen)):
+            validar_url(imagen, "image", ident)
 
         for campo in ("latitud", "longitud"):
             valor = raw.get(campo)

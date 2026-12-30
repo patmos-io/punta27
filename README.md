@@ -41,6 +41,24 @@ Solo se publican eventos públicos con un link público de Luma o de inscripció
 | `url_inscripcion` | URL `http(s)` de inscripción o Luma, o `null` |
 | `url_fuente` | URL `http(s)` de la fuente, o `null` |
 | `descripcion` | Descripción del evento |
+| `image` | URL https de la portada del evento, o null. Solo se muestra en el detalle |
+
+## Casas
+
+`site/houses.json` contiene las casas anunciadas públicamente durante Punta Tech Week. Usá solo la zona o el barrio, nunca direcciones privadas. Los logos van en `site/houses/`, optimizados a unos 96 px.
+
+`image` también admite una ruta local como `covers/evento.webp`. Para reducir el peso de una portada de Luma, insertá `/cdn-cgi/image/format=webp,fit=scale-down,quality=75,width=600` después de `https://images.lumacdn.com`.
+
+## Compilar los archivos del sitio
+
+El sitio sirve `site/app.min.js` y `site/styles.min.css`. Si editás `site/app.js` o `site/styles.css`, regeneralos e incluilos en el PR:
+
+```bash
+npm install --no-save esbuild
+node scripts/build.cjs
+```
+
+El script reutiliza las fuentes y el mapa ya compilados. `node scripts/build.cjs --all` también regenera las fuentes (requiere fontTools y Brotli para Python) y MapLibre.
 
 ## Licencia
 

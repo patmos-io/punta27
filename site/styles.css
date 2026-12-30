@@ -444,6 +444,59 @@ a { color: inherit; }
 
 .pin-cluster:hover { border-color: var(--ink); }
 
+/* ---------- Casas (avatares redondos sobre los pines) ---------- */
+
+.maplibregl-marker.house-marker {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #FFFFFF;
+  background: var(--sand);
+  color: var(--ink);
+  font-family: 'Geist', system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  overflow: hidden;
+  cursor: pointer;
+  z-index: 500;
+  box-shadow: 0 1px 4px rgba(11, 42, 58, .28);
+  transition: box-shadow .16s ease, border-color .16s ease;
+}
+
+.maplibregl-marker.house-marker:hover {
+  z-index: 900;
+  box-shadow: 0 2px 8px rgba(11, 42, 58, .38);
+}
+
+.maplibregl-marker.house-marker:focus-visible {
+  z-index: 900;
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.maplibregl-marker.house-marker.is-active {
+  z-index: 1000;
+  border-color: var(--sunset);
+  box-shadow: 0 0 0 2px var(--sunset), 0 2px 8px rgba(11, 42, 58, .38);
+}
+
+.house-logo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
 /* La Mano (Los Dedos) landmark line drawing */
 .mano-wrap { width: 0; height: 0; background: none; border: 0; }
 
@@ -706,6 +759,35 @@ body[data-sheet="peek"] .panel-body {
 }
 
 .row-time .t-end { color: var(--muted); }
+
+.row-house { grid-template-columns: 48px minmax(0, 1fr); }
+
+.house-avatar {
+  align-items: center;
+  justify-content: center;
+}
+
+.house-avatar .house-logo {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.house-initial {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-family: 'Geist', system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
 
 .row-main {
   min-width: 0;
@@ -1016,6 +1098,7 @@ body[data-sheet="expanded"] .detail {
 
 .detail-close {
   position: absolute;
+  z-index: 2;
   top: 8px;
   right: 8px;
   width: 44px;
@@ -1094,6 +1177,30 @@ body[data-sheet="expanded"] .detail {
   letter-spacing: -0.01em;
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+
+.detail-cover {
+  width: 100%;
+  max-width: 600px;
+  aspect-ratio: 16 / 9;
+  margin: 0 0 12px;
+  border-radius: var(--radius-md, 12px);
+  overflow: hidden;
+  background: var(--sand);
+}
+
+.detail-cover-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.detail-house-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
 }
 
 .detail-group-sub {

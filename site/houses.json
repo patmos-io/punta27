@@ -1,0 +1,44 @@
+[
+  {
+    "id": "fardo",
+    "nombre": "Fardo House",
+    "empresa": "Fardo AI",
+    "x": "FardoAI",
+    "zona": "Zona Montoya, La Barra",
+    "latitud": -34.913,
+    "longitud": -54.85,
+    "fechas": "6–12 de enero de 2027",
+    "acceso": "Eventos con inscripción previa",
+    "logo": "houses/fardo.webp",
+    "url_x": "https://x.com/FardoAI/status/2128152590789546351",
+    "url_inscripcion": "https://luma.com/fardo-punta"
+  },
+  {
+    "id": "paisanos",
+    "nombre": "Casa Paisanos",
+    "empresa": "Paisanos.io",
+    "x": "paisanos_io",
+    "zona": "Zona Punta del Este",
+    "latitud": -34.956,
+    "longitud": -54.943,
+    "fechas": "Enero de 2027 · Punta Tech Week",
+    "acceso": "Para founders, equipos y curiosos",
+    "logo": "houses/paisanos.webp",
+    "url_x": "https://x.com/paisanos_io/status/2123431100295127232",
+    "url_inscripcion": null
+  },
+  {
+    "id": "certenza",
+    "nombre": "Casa Certenza",
+    "empresa": "Certenza",
+    "x": "certenza",
+    "zona": "Zona Punta del Este",
+    "latitud": -34.956,
+    "longitud": -54.943,
+    "fechas": "Enero de 2027 · Punta Tech Week",
+    "acceso": "Encuentros exclusivos; desayuno del 9/1 con aprobación",
+    "logo": "houses/certenza.webp",
+    "url_x": "https://x.com/AriOnega/status/2138357005190377794",
+    "url_inscripcion": "https://luma.com/c9n7n2cj"
+  }
+]
