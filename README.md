@@ -1,6 +1,6 @@
 # Punta Tech Week 2027 en un mapa
 
-Mapa interactivo comunitario **no oficial** de los eventos públicos de Punta Tech Week 2027 (7–12 de enero, Punta del Este y La Barra).
+Mapa interactivo comunitario **no oficial** de los eventos públicos de Punta Tech Week 2027 (7–13 de enero, Punta del Este y La Barra).
 
 Sitio: https://punta27.patmos.io
 

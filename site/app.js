@@ -18,7 +18,8 @@
     { fecha: '2027-01-09', short: 'Sáb 9', long: 'Sábado 9 de enero' },
     { fecha: '2027-01-10', short: 'Dom 10', long: 'Domingo 10 de enero' },
     { fecha: '2027-01-11', short: 'Lun 11', long: 'Lunes 11 de enero' },
-    { fecha: '2027-01-12', short: 'Mar 12', long: 'Martes 12 de enero' }
+    { fecha: '2027-01-12', short: 'Mar 12', long: 'Martes 12 de enero' },
+    { fecha: '2027-01-13', short: 'Mié 13', long: 'Miércoles 13 de enero' }
   ];
   var DAY_BY_DATE = new Map(DAYS.map(function (d) { return [d.fecha, d]; }));
   var CLUSTER_PX = 44;
